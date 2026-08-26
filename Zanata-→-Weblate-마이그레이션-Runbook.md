@@ -4,11 +4,6 @@
 사람을 위한 공유용 안내서입니다. 마이그레이션의 전체 구조, 실행 방법,
 결과 확인 방법과 협업할 때 기록해야 할 내용을 설명합니다.
 
-이 문서 하나만으로 저장소 준비, 실행, 결과 확인과 팀 공유까지 진행할 수
-있도록 구성했습니다. [`migration-guide.md`](migration-guide.md)는 같은 내용을
-처음 접하는 사람의 관점에서 더 풀어 쓴 참고 문서이며 필수 선행 문서는
-아닙니다.
-
 ## 1. 마이그레이션 목표
 
 이 작업의 목표는 Zanata의 번역 리소스를 Weblate로 옮기면서 다음 내용을
@@ -34,7 +29,7 @@ Weblate에서 다시 파일을 내려받아 Zanata 원본과 비교해야 합니
 | PO | POT 원문에 대한 언어별 번역이 들어 있는 파일 |
 | 컴포넌트 | Weblate에서 하나의 POT/PO 묶음을 관리하는 단위 |
 | 번역 객체 | 컴포넌트 안에서 특정 언어의 번역을 담는 공간 |
-| 로케일 | 언어 또는 언어·지역 코드. 예: `fr`, `en_GB`, `ko_KR` |
+| 로케일(locale) | 언어 또는 언어·지역 코드. 예: `fr`, `en_GB`, `ko_KR` |
 | 정확도 검사 | Zanata PO와 Weblate에서 받은 PO가 같은지 확인하는 단계 |
 
 Weblate의 `fr` 번역 객체는 `fr.po` 파일 자체가 아닙니다. 먼저 프랑스어
@@ -107,7 +102,7 @@ Weblate의 컴포넌트 생성은 백그라운드에서 계속 처리될 수 있
 ### 저장소 준비
 
 저장소를 처음 받는 경우 원본 저장소를 클론하고 팀에서 사용할 브랜치로
-이동합니다. 현재 기여 PR의 base 브랜치는 `develop`입니다.
+이동합니다. 현재 기여 PR의 base 브랜치는 `develop`입니다. (2026.08.26 23:00)
 
 ```bash
 git clone https://github.com/openstack-kr/i18n-zanata-to-weblate-migration.git
@@ -116,22 +111,12 @@ cd i18n-zanata-to-weblate-migration
 git switch develop
 ```
 
-이미 클론한 저장소가 있다면 원본 저장소를 `upstream`, 개인 포크를
-`origin`으로 두는 방식을 권장합니다.
-
-```text
-origin   → 개인 포크
-upstream → openstack-kr 원본 저장소
-```
-
-실행 결과를 비교할 수 있도록 사용한 브랜치와 커밋을 기록합니다.
-
-```bash
-git branch --show-current
-git rev-parse --short HEAD
-```
-
 ### 공통 준비물과 시스템 패키지
+
+오래된 Zanata CLI는 macOS 네이티브 환경에서 정상적으로
+동작하지 않는 사례가 있으므로, macOS 사용자는 Ubuntu 가상 머신이나 원격
+Ubuntu 환경에서 실행하는 편이 안전합니다. 아래 설치 명령도 Ubuntu 계열을
+기준으로 작성했습니다.
 
 - Python 3, pip, git, curl
 - Java와 `zanata-cli`
@@ -145,9 +130,6 @@ Ubuntu와 WSL에서는 다음 명령으로 배포판 패키지를 준비할 수 
 sudo apt update
 sudo apt install -y python3-pip python3-venv gettext jq curl
 ```
-
-sudo 권한이 없다면 이 단계만 관리자에게 요청합니다. 아래의 Zanata CLI 설치,
-Python venv 생성과 마이그레이션 실행은 사용자 권한으로 진행할 수 있습니다.
 
 다음 명령이 정상적으로 실행되는지 확인합니다.
 
@@ -169,12 +151,9 @@ test -f "$HOME/.config/zanata.ini" && echo "zanata.ini OK"
 스크립트가 직접 확인하는 배포판 패키지는 `python3-pip`, `python3-venv`,
 `gettext`, `jq`이며
 `weblate-migration/01-setup-env/bindep.txt`에 정의되어 있습니다. 스크립트는
-누락된 패키지가 있으면 `sudo apt install`을 시도합니다. sudo 권한이 없는
-환경에서는 관리자에게 설치를 요청하거나 이미 준비된 환경을 사용해야
-합니다. Python venv와 마이그레이션 실행 자체에는 root 권한이 필요하지
-않습니다.
+누락된 패키지가 있으면 `sudo apt install`을 시도합니다. 
 
-### sudo 없이 Zanata CLI 설치
+### Zanata CLI 설치
 
 Zanata CLI 배포 압축 파일을 준비한 뒤 사용자 홈 아래에 설치할 수 있습니다.
 다음 예시는 실습에서 사용한 `4.3.3` 배포 파일 기준입니다.
@@ -234,7 +213,7 @@ chmod 600 "$HOME/.config/zanata.ini"
 ### Weblate 접속 정보
 
 핵심 마이그레이션 스크립트는 환경 변수에서 Weblate 접속 정보를 읽습니다.
-Weblate에 로그인한 뒤 **사용자 메뉴 → API Access → Add API token**에서
+Weblate에 로그인한 뒤 **사용자 메뉴 → API Access → API key**에서
 토큰을 발급받습니다. `실제-API-토큰` 자리에는 발급된 토큰 문자열을 그대로
 넣으며, 안내 문구 자체를 입력하지 않습니다.
 
@@ -266,10 +245,6 @@ curl -fsS \
 사용합니다. Weblate에 필요한 언어가 이미 있으면 언어 동기화는 생략합니다.
 언어가 없거나 plural 정의를 맞춰야 할 때만
 [`language/README.md`](../language/README.md)를 참고해 수행합니다.
-
-핵심 마이그레이션은 자체적으로 `$HOME/<workspace>/.venv`를 생성하므로,
-언어 관리 스크립트를 쓰지 않는다면 `/tmp`에 별도 Python venv를 만들거나
-`wlc`를 설치할 필요가 없습니다.
 
 ## 6. 프로젝트 하나를 먼저 시험하는 방법
 
