@@ -1,5 +1,7 @@
 # Zanata → Weblate 마이그레이션 방법 소개
 
+> 최종 수정일: 2026-08-27
+
 이 문서는 Zanata에서 Weblate로 번역 데이터를 옮기는 작업에 함께 참여하는
 사람을 위한 공유용 안내서입니다. 마이그레이션의 전체 구조, 실행 방법,
 결과 확인 방법과 협업할 때 기록해야 할 내용을 설명합니다.
@@ -119,7 +121,7 @@ Ubuntu 환경에서 실행하는 편이 안전합니다. 아래 설치 명령도
 기준으로 작성했습니다.
 
 - Python 3, pip, git, curl
-- Java와 `zanata-cli`
+- Java 8과 `zanata-cli`
 - `$HOME/.config/zanata.ini`
 - `gettext`, `jq`, `python3-venv`
 - Weblate API URL과 토큰
@@ -143,8 +145,6 @@ command -v jq
 command -v curl
 
 python3 --version
-java -version
-zanata-cli --version
 test -f "$HOME/.config/zanata.ini" && echo "zanata.ini OK"
 ```
 
@@ -152,6 +152,62 @@ test -f "$HOME/.config/zanata.ini" && echo "zanata.ini OK"
 `gettext`, `jq`이며
 `weblate-migration/01-setup-env/bindep.txt`에 정의되어 있습니다. 스크립트는
 누락된 패키지가 있으면 `sudo apt install`을 시도합니다. 
+
+### Java 8 준비
+
+이 마이그레이션에서 사용하는 Zanata CLI 4.x 배포판은 Java 8 환경에서
+실행합니다. Java 11부터 JDK에서 JAXB가 제거되었기 때문에 Java 11, 17,
+21과 같은 최신 Java로 `pull`을 실행하면 다음 오류가 발생할 수 있습니다.
+
+```text
+ClassNotFoundException: com.sun.xml.internal.bind.v2.ContextFactory
+```
+
+운영체제 전체의 기본 Java를 변경할 필요는 없지만 Zanata CLI를 실행하는
+셸에서는 Java 8을 선택해야 합니다.
+
+```bash
+# Ubuntu/Debian 계열
+sudo apt install -y openjdk-8-jre-headless
+
+# Fedora/RHEL 계열
+sudo dnf install -y java-1.8.0-openjdk-headless
+```
+
+설치된 Java 후보는 다음처럼 확인할 수 있습니다.
+
+```bash
+# Ubuntu/Debian
+update-alternatives --list java
+
+# Fedora/RHEL 계열
+alternatives --display java
+
+# macOS
+/usr/libexec/java_home -V
+```
+
+목록에서 Java 8 홈 디렉터리를 찾아 현재 셸에 설정합니다. 아래 경로는
+예시이므로 그대로 복사하지 말고 실제 설치 경로로 바꿉니다. 지정한 디렉터리
+아래에 `bin/java`가 있어야 합니다.
+
+```bash
+export JAVA_HOME="/실제/Java-8/홈/디렉터리"
+export PATH="$JAVA_HOME/bin:$PATH"
+
+"$JAVA_HOME/bin/java" -version
+java -version
+```
+
+다른 Java 프로그램도 사용하는 환경이라면 전역 설정
+대신 마이그레이션을 실행할 셸에서만 설정합니다.
+
+Java 11에서 JAXB 라이브러리를 별도로 구성하는 방법도 있지만, 운영체제마다
+클래스패스 구성이 달라 재현성이 낮습니다. 여러 작업자가 같은 조건으로
+실행해야 하는 마이그레이션에서는 Java 8을 공통 실행 환경으로 사용하는 것을
+권장합니다. 자세한 배경은 [OpenJDK JEP 320](https://openjdk.org/jeps/320)과
+[Zanata Linux 설치 문서](https://docs.zanata.org/en/release/client/installation/linux-installation/)를
+참고합니다.
 
 ### Zanata CLI 설치
 
@@ -176,8 +232,7 @@ hash -r
 zanata-cli --version
 ```
 
-`chmod`는 `permission denied: zanata-cli`가 발생하거나 실행 권한이 없을 때
-필요합니다. 새 터미널에서도 사용할 경우에만 PATH 설정을 영구 적용합니다.
+새 터미널에서도 사용할 경우에만 PATH 설정을 영구 적용합니다.
 사용 중인 셸에 맞는 파일 하나만 수정합니다.
 
 ```bash
@@ -450,6 +505,47 @@ Report 생성만 실패할 수 있습니다. 이 경고는 앞선 마이그레�
 마이그레이션을 구성하는 여러 셸·Python 하위 프로세스가 같은 접속 정보를
 읽어야 하기 때문입니다.
 
+### POT/PO가 다운로드되지 않았는데 `POT 생성 완료`로 표시되는가?
+
+현재 스크립트 버전에서는 `zanata-cli pull`이 실패해도 그 종료 상태가 다음
+단계까지 전달되지 않아 `POT 생성 완료`가 표시될 수 있습니다. 이 메시지만
+보고 다운로드 성공으로 판단하지 말고 프로젝트 로그와 실제 파일을 함께
+확인합니다.
+
+로그에 다음 예외가 있으면 Zanata 서버에 리소스가 없는 것이 아니라 Zanata
+CLI가 호환되지 않는 Java로 실행된 것입니다.
+
+```text
+javax.xml.bind.JAXBException
+Caused by: java.lang.ClassNotFoundException:
+com.sun.xml.internal.bind.v2.ContextFactory
+```
+
+이 경우 [Java 8 준비](#java-8-준비)에 따라 `JAVA_HOME`과 `PATH`를 Java 8로
+설정한 뒤 같은 마이그레이션 명령을 다시 실행합니다. 정상적인 pull 로그에는
+최소한 다음 내용이 나타납니다.
+
+```text
+Pulling N of N docs for this module from the server
+Writing source file for document ...
+```
+
+실제 POT 파일도 확인합니다. 변수 값은 실행에 사용한 작업 공간과 프로젝트로
+바꿉니다.
+
+```bash
+MIGRATION_WORKSPACE="workspace"
+MIGRATION_PROJECT="example-project"
+
+find "$HOME/$MIGRATION_WORKSPACE/projects/$MIGRATION_PROJECT/pot" \
+  -type f -name '*.pot' -print
+```
+
+Java 8인데도 `Pulling N of N docs`가 나타나지 않으면 로그의 첫 번째
+`[ERROR]`를 기준으로 인증 설정, 프로젝트·버전 이름, 서버 연결을 차례로
+확인합니다. `zanata-cli --version` 성공만으로는 실제 pull 성공을 보장하지
+않습니다.
+
 ### HTTP `200`이면 PO 업로드 성공인가?
 
 항상 그렇지는 않습니다. Weblate가 `200`과 함께 `result=false`,
@@ -475,6 +571,9 @@ Report 생성만 실패할 수 있습니다. 이 경고는 앞선 마이그레�
 
 ## 11. 현재 확인해야 할 제한사항
 
+- `zanata-cli pull` 실패가 즉시 전체 실패로 처리되지 않을 수 있습니다.
+  `POT 생성 완료` 메시지와 별도로 로그의 pull 결과와 `pot/` 아래 실제
+  `*.pot` 파일을 확인합니다.
 - 프로젝트 구조에 따라 자동 감지가 `releasenotes`만 찾고 `core`나 문서
   컴포넌트를 빠뜨릴 수 있습니다. `Components to migrate`를 반드시 예상
   목록과 비교합니다.
@@ -506,11 +605,13 @@ Report 생성만 실패할 수 있습니다. 이 경고는 앞선 마이그레�
 
 - [ ] 담당 프로젝트와 버전을 정했다.
 - [ ] 예상 컴포넌트와 로케일 목록을 알고 있다.
+- [ ] Zanata CLI를 실행할 Java가 8(`1.8`)인지 확인했다.
 - [ ] `zanata-cli`와 `zanata.ini`를 확인했다.
 - [ ] Weblate URL과 토큰을 현재 셸에 export했다.
 - [ ] 필요한 Weblate 언어가 존재하는지 확인했다.
 - [ ] 처음 다루는 프로젝트라면 한 조합만 먼저 실행한다.
 - [ ] 실행 후 `error.*.log`와 `result.jsonl`을 확인한다.
+- [ ] pull 로그와 `pot/` 아래 실제 POT 파일을 확인했다.
 - [ ] 감지된 컴포넌트가 예상 목록과 일치하는지 확인한다.
 - [ ] 업로드 성공과 정확도 검사 성공을 구분해서 기록한다.
 - [ ] 실패 시 재현 명령, 로그와 이슈 번호를 공유한다.
