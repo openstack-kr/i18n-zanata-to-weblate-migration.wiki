@@ -335,6 +335,9 @@ MIGRATION_WORKSPACE="workspace"
 이 실행에서 컴포넌트 감지와 정확도 검사를 먼저 확인한 뒤 배치 범위를
 확대하는 것이 효율적입니다.
 
+> **주의:** `migration_resources.sh`만 실행하면 `logs/` 폴더가 생성되지 않습니다.
+> `logs/` 폴더는 `migration_projects.sh`를 실행할 때 생성됩니다.
+
 ## 7. 여러 프로젝트와 버전을 실행하는 방법
 
 프로젝트 목록과 버전 목록을 한 줄에 하나씩 작성합니다.
